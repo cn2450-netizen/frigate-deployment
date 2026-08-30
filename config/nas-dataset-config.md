@@ -36,10 +36,9 @@ Two things worth calling out:
   inferred.
 - **The export is locked to a single specific client IP, not a subnet.** This is exactly what
   broke when the Frigate host's DHCP-assigned IP changed after a reboot mid-project (`.55` →
-  `.60`) — the export allowlist didn't move with it. Until this export is updated to match
-  whatever the Frigate host's IP is, or (better) the Frigate host is given a static IP/DHCP
-  reservation so this stops being a moving target, **any future reboot that reassigns the
-  Frigate host's IP will silently break the NFS mount** — Frigate will start writing into an
-  empty local directory instead of the NAS, with no error raised (see the main README's Storage
-  section). This is the single most actionable reliability fix available on the NAS side and
-  isn't done yet.
+  `.60`) — the export allowlist didn't move with it, and Frigate silently started writing into an
+  empty local directory instead of the NAS with no error raised (see the main README's Storage
+  section). **Fixed 2026-08-30**: the Frigate host's IP is now a DHCP reservation on the router,
+  so it can no longer drift out from under this export on a future reboot. If the Frigate host is
+  ever re-IP'd deliberately, remember to update this export's allowed client IP to match — it's
+  a hardcoded single address, not a subnet or hostname, so nothing here does that automatically.

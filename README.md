@@ -42,10 +42,11 @@ Capacity at time of writing: 32.1T pool (three 2-disk mirror vdevs striped, ~RAI
 
 Full ZFS dataset properties and the NFS export config are in
 [`config/nas-dataset-config.md`](config/nas-dataset-config.md) — worth reading since a couple of
-settings there directly affect performance/stability, most importantly: **the NFS export is
-locked to the Frigate host's specific IP rather than a subnet**, which is exactly what broke the
-mount when that IP changed after a reboot mid-project. Not yet fixed — see that doc for the
-recommended fix (static IP/DHCP reservation for the Frigate host, or loosen the export).
+settings there directly affect performance/stability, most importantly: the NFS export is locked
+to the Frigate host's specific IP rather than a subnet, which is exactly what broke the mount when
+that IP changed after a reboot mid-project. **Fixed 2026-08-30** by reserving the Frigate host's
+IP in DHCP so it can't drift out from under the export again — see that doc for the one thing that
+still isn't automatic (updating the export's allowed IP if the host is ever deliberately re-IP'd).
 
 **Note from the cleanup work:** when purging old recordings, deletes failed with `Permission
 denied` even under `su -` on the first attempt, which briefly looked like a WORM/immutable-share
