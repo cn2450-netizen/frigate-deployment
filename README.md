@@ -18,8 +18,10 @@ me) doesn't have to rediscover it.
 
 ```
 config/
-  docker-compose.yml   # Frigate container definition
-  config.yml            # Frigate configuration
+  docker-compose.yml       # Frigate container definition
+  config.yml                # Frigate configuration
+  .env.example              # Template for the real RTSP password
+  fstab-nfs-mount.txt       # Host-level NFS mount backing /mnt/frigate (recordings/clips storage)
 scripts/
   01-install-hailo-driver.sh          # Build/install the Hailo-8L kernel driver + firmware
   02-fix-hailo-driver-version.sh      # Rebuild driver at the version that matches Frigate's bundled HailoRT lib
@@ -27,18 +29,39 @@ scripts/
   check-camera-detect-stability.sh    # One-shot: print each camera's detect-stream ffmpeg uptime
 ```
 
+## Storage
+
+Recordings, clips, and exports are **not stored on the Frigate host itself** — `/mnt/frigate`
+(bind-mounted into the container as `/media/frigate` per `docker-compose.yml`) is an NFS mount
+backed by a separate NAS. The actual mount is host-level, defined in `/etc/fstab`
+(see `config/fstab-nfs-mount.txt`) and must be up before `docker compose up` — the compose file
+has no way to verify the mount succeeded, so a misconfigured or failed NFS mount silently results
+in Frigate writing to an empty local directory instead, with no error raised. Capacity at time of
+writing: 23T total, ~910G used.
+
+**Note from the cleanup work:** when purging old recordings, deletes failed with `Permission
+denied` even under `su -` on the first attempt, which briefly looked like a WORM/immutable-share
+protection on the NAS side (NFS `Permission denied` on the *client* even for root is a real
+signature of that, and worth checking for first if you hit this). In this case it turned out to be
+much simpler — the `su -` had silently failed on a mistyped password, so the delete commands were
+still running unprivileged the whole time. Confirm `whoami` actually returns `root` before
+concluding it's an NFS-side restriction.
+
 ## Setup
 
-1. Copy `config/docker-compose.yml` and `config/config.yml` to `/opt/frigate/` and `/opt/frigate/config/` respectively.
-2. Copy `config/.env.example` to `/opt/frigate/.env` and fill in your real camera RTSP password.
+1. Set up the NAS mount first: add `config/fstab-nfs-mount.txt`'s entry (with your real NAS IP) to
+   `/etc/fstab` on the Frigate host, then `mount -a` and confirm `/mnt/frigate` is populated before
+   going any further — see [Storage](#storage) above for why this order matters.
+2. Copy `config/docker-compose.yml` and `config/config.yml` to `/opt/frigate/` and `/opt/frigate/config/` respectively.
+3. Copy `config/.env.example` to `/opt/frigate/.env` and fill in your real camera RTSP password.
    `docker compose` reads `.env` automatically and injects `FRIGATE_RTSP_PASSWORD` into the
    container; Frigate then substitutes `{FRIGATE_RTSP_PASSWORD}` anywhere it appears in
    `config.yml` (this is Frigate's own built-in substitution syntax — single braces,
    `FRIGATE_`-prefixed var names only — not a placeholder you need to hand-edit per line).
-3. Replace `<CAMERA_01_IP>` … `<CAMERA_09_IP>` in `config.yml` with each camera's real LAN IP.
-4. `docker compose up -d` from `/opt/frigate/`.
-4. If you have a Hailo-8L card, run `scripts/01-install-hailo-driver.sh` as root (see [Hailo-8L setup](#hailo-8l-setup) below) — object detection defaults to CPU otherwise.
-5. For GPU-accelerated face/LPR recognition, run `scripts/03-enable-openvino-enrichments.sh` as root.
+4. Replace `<CAMERA_01_IP>` … `<CAMERA_09_IP>` in `config.yml` with each camera's real LAN IP.
+5. `docker compose up -d` from `/opt/frigate/`.
+6. If you have a Hailo-8L card, run `scripts/01-install-hailo-driver.sh` as root (see [the Hailo-8L section](#2-offloading-detection-to-the-hailo-8l) below for the branch/version pitfalls) — object detection defaults to CPU otherwise.
+7. For GPU-accelerated face/LPR recognition, run `scripts/03-enable-openvino-enrichments.sh` as root.
 
 None of the scripts are fully "push-button" — they reference paths (`/home/cn2450/hailort-drivers`, etc.) specific to how this box was set up. Treat them as documented steps to adapt, not a one-shot installer.
 

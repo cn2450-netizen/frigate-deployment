@@ -1,0 +1,10 @@
+# /etc/fstab entry on the Frigate host — mounts the NAS share that backs
+# /mnt/frigate, which docker-compose.yml then bind-mounts into the container
+# at /media/frigate. This mount must exist and be healthy BEFORE `docker
+# compose up` — the compose file has no awareness of it and will happily
+# create an empty local directory in its place if the NFS mount isn't there,
+# silently losing the connection to actual NAS-backed storage.
+
+<NAS_IP>:/mnt/Share/frigate /mnt/frigate nfs rw,noatime,rsize=1048576,wsize=1048576,hard,timeo=600,retrans=2,nofail 0 0
+
+# Expected subdirectories once mounted: clips/, exports/, recordings/
