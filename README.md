@@ -22,6 +22,7 @@ config/
   config.yml                # Frigate configuration
   .env.example              # Template for the real RTSP password
   fstab-nfs-mount.txt       # Host-level NFS mount backing /mnt/frigate (recordings/clips storage)
+  nas-dataset-config.md     # TrueNAS Scale: ZFS dataset properties + NFS export config for the frigate share
 scripts/
   01-install-hailo-driver.sh          # Build/install the Hailo-8L kernel driver + firmware
   02-fix-hailo-driver-version.sh      # Rebuild driver at the version that matches Frigate's bundled HailoRT lib
@@ -33,19 +34,26 @@ scripts/
 
 Recordings, clips, and exports are **not stored on the Frigate host itself** — `/mnt/frigate`
 (bind-mounted into the container as `/media/frigate` per `docker-compose.yml`) is an NFS mount
-backed by a separate NAS. The actual mount is host-level, defined in `/etc/fstab`
-(see `config/fstab-nfs-mount.txt`) and must be up before `docker compose up` — the compose file
-has no way to verify the mount succeeded, so a misconfigured or failed NFS mount silently results
-in Frigate writing to an empty local directory instead, with no error raised. Capacity at time of
-writing: 23T total, ~910G used.
+backed by a separate **TrueNAS Scale** NAS. The actual mount is host-level, defined in
+`/etc/fstab` (see `config/fstab-nfs-mount.txt`) and must be up before `docker compose up` — the
+compose file has no way to verify the mount succeeded, so a misconfigured or failed NFS mount
+silently results in Frigate writing to an empty local directory instead, with no error raised.
+Capacity at time of writing: 32.1T pool (three 2-disk mirror vdevs striped, ~RAID10), ~24% used.
+
+Full ZFS dataset properties and the NFS export config are in
+[`config/nas-dataset-config.md`](config/nas-dataset-config.md) — worth reading since a couple of
+settings there directly affect performance/stability, most importantly: **the NFS export is
+locked to the Frigate host's specific IP rather than a subnet**, which is exactly what broke the
+mount when that IP changed after a reboot mid-project. Not yet fixed — see that doc for the
+recommended fix (static IP/DHCP reservation for the Frigate host, or loosen the export).
 
 **Note from the cleanup work:** when purging old recordings, deletes failed with `Permission
 denied` even under `su -` on the first attempt, which briefly looked like a WORM/immutable-share
-protection on the NAS side (NFS `Permission denied` on the *client* even for root is a real
-signature of that, and worth checking for first if you hit this). In this case it turned out to be
-much simpler — the `su -` had silently failed on a mistyped password, so the delete commands were
-still running unprivileged the whole time. Confirm `whoami` actually returns `root` before
-concluding it's an NFS-side restriction.
+protection on the NAS side. Confirmed via the actual export config (see the linked doc) that this
+wasn't it — `no_root_squash` is explicitly set, so root-on-client genuinely has root permissions
+here. The real cause was simpler: the first `su -` had silently failed on a mistyped password, so
+the delete commands were still running unprivileged the whole time. Confirm `whoami` actually
+returns `root` before concluding it's an NFS-side restriction.
 
 ## Setup
 
