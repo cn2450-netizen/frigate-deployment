@@ -1,0 +1,23 @@
+version: "3.9"
+services:
+  frigate:
+    container_name: frigate
+    privileged: true
+    restart: unless-stopped
+    image: ghcr.io/blakeblackshear/frigate:stable
+    shm_size: "512mb" # Boosted slightly for smooth 12th-Gen high-res processing
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128 # Passes the Intel iGPU to the container
+      - /dev/hailo0:/dev/hailo0 # Passes the Hailo-8L AI accelerator to the container
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/frigate/config:/config
+      - /mnt/frigate:/media/frigate
+    ports:
+      - "5000:5000"
+      - "8971:8971"
+      - "8554:8554"
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+    environment:
+      FRIGATE_RTSP_PASSWORD: "${FRIGATE_RTSP_PASSWORD}"
